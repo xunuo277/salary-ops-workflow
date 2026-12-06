@@ -3,6 +3,7 @@
     salary-ops gen      生成合成三表（固定 seed，可复现）
     salary-ops clean    只跑清洗，看每条规则拦了多少行
     salary-ops run      全流程：清洗 → SQL 汇总 → 9 指标分级 → 归因 → 报告/Excel
+    salary-ops web      起本地 Web 版（打开链接就能上传表跑）
 """
 
 from __future__ import annotations
@@ -89,8 +90,26 @@ def _cmd_run(args: argparse.Namespace) -> int:
     return 0
 
 
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="salary-ops", description="薪酬成本异常监控")
+def _cmd_web(args: argparse.Namespace) -> int:
+    """起本地 Web 版。业务逻辑一行都不在这里 —— 它只是 uvicorn 的包装。"""
+    try:
+        import uvicorn
+    except ImportError:
+        print('缺少 Web 依赖，先装：python -m pip install -e ".[web]"')
+        return 1
+
+    repo_root = Path(__file__).resolve().parents[2]
+    if not (repo_root / "web" / "app.py").exists():
+        print(f"找不到 web/app.py（仓库根目录应在 {repo_root}）")
+        return 1
+
+    sys.path.insert(0, str(repo_root))
+    print(f"Web 版启动：http://{args.host}:{args.port}")
+    uvicorn.run("web.app:app", host=args.host, port=args.port, reload=args.reload)
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:    parser = argparse.ArgumentParser(prog="salary-ops", description="薪酬成本异常监控")
     sub = parser.add_subparsers(dest="command", required=True)
 
     gen = sub.add_parser("gen", help="生成合成三表数据")
@@ -117,6 +136,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-excel", action="store_true", help="不生成 Excel 台账"
     )
     run_cmd.set_defaults(func=_cmd_run)
+
+    web = sub.add_parser("web", help="起本地 Web 版（上传表即跑）")
+    web.add_argument("--host", default="127.0.0.1")
+    web.add_argument("--port", type=int, default=8000)
+    web.add_argument("--reload", action="store_true", help="改代码自动重载（开发用）")
+    web.set_defaults(func=_cmd_web)
     return parser
 
 

@@ -11,8 +11,10 @@ dependencies = [
 
 [project.optional-dependencies]
 excel = ["openpyxl>=3.1"]
+# web 只给"打开链接就能跑"这一层；流水线本身不依赖 fastapi
+web = ["fastapi>=0.110", "uvicorn[standard]>=0.27", "python-multipart>=0.0.9"]
 # dev 带上 openpyxl：台账用例要在 CI 里真的读回 xlsx 断言结构
-dev = ["pytest>=8.0", "openpyxl>=3.1"]
+dev = ["pytest>=8.0", "openpyxl>=3.1", "fastapi>=0.110", "uvicorn>=0.27", "python-multipart>=0.0.9", "httpx>=0.27"]
 
 [project.scripts]
 salary-ops = "salary_ops.cli:main"
@@ -25,6 +27,6 @@ build-backend = "hatchling.build"
 packages = ["src/salary_ops"]
 
 [tool.pytest.ini_options]
-pythonpath = ["src"]
+pythonpath = ["src", "."]
 testpaths = ["tests"]
 addopts = "-q"

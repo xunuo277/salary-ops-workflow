@@ -9,6 +9,9 @@
 
 [![CI](https://github.com/xunuo277/salary-ops-workflow/actions/workflows/ci.yml/badge.svg)](https://github.com/xunuo277/salary-ops-workflow/actions/workflows/ci.yml)
 
+**在线版**：<https://salary-ops-checkup.app.workbuddy.host/?sharecode=DSPP3XDNLT>
+—— 点开就能跑一遍内置示例数据，也可以上传自己的三张表（不需要装 Python）。
+
 ## 这个项目要解决什么
 
 月度薪酬核算有几个固定动作：三张表（花名册 / 考勤 / 薪酬明细）关联、清理脏数据、
@@ -53,6 +56,9 @@ python -m salary_ops run
 # 只要数字、不要假设；或不要 Excel
 python -m salary_ops run --no-attrib
 python -m salary_ops run --no-excel
+
+# 4) 起 Web 版（拖表就出结果，也可以挂到公网）
+python -m salary_ops web --port 8000
 ```
 
 输出（`out/`）：
@@ -69,6 +75,31 @@ python -m salary_ops run --no-excel
 | `flagged/*.csv` | 打标但未剔除的行（加班超标、实发对不上明细），留档可查、不参与汇总 |
 
 跑一遍约 5 秒（900 员工 × 12 月，1.06 万条明细）。不配模型凭证也能跑 —— 归因会自动降级为规则候选。
+
+## 在线版：打开链接就能跑
+
+![Web 版结果页](docs/web-result.png)
+
+同一个 `pipeline.run()`，外面套了一层 FastAPI + 单页前端（`web/`）。它不是另写一套逻辑，
+而是**把 CLI 的结果原样搬到浏览器里**——所以网页上的数字和 `out/` 里的 CSV 必须一模一样，
+这条约束写在 `tests/test_web.py` 里（同一份数据，走「内置示例」和「上传三张表」两条路径，
+告警数、预警数必须相等）。
+
+| 输入方式 | 说明 |
+|---|---|
+| 内置示例数据 | 固定 seed 的 900 人 × 12 个月合成台账，点一下就跑，用来演示 |
+| 三张 CSV | 花名册 / 考勤 / 薪酬明细，拖进去即可 |
+| 一个 xlsx 多 sheet | 三张表放在一个工作簿的三个 sheet 里也能识别 |
+
+**按列名识别，不认文件名**：业务方导出的表叫 `1月工资表_final_v3.xlsx` 也能用，
+只要列里有 `employee_id / month / base_salary / net_pay` 这些字段。识别不出来会明确告诉你缺哪张表、缺哪些列。
+
+**处理边界**：上传的文件只落在本次运行的临时目录（`out/web_runs/<run_id>/`），
+2 小时后自动清理，不写数据库、不记录数据行、不进日志。线上的公网链接只适合演示与试用，
+**真实薪酬数据请在本机跑**（`python -m salary_ops web` 默认只监听 `127.0.0.1`）。
+
+Web 层刻意不写业务逻辑：`web/app.py` 只做「收表 → 落盘 → 调 `run()` → 序列化结果」，
+`web/serve.py` 只读 `PORT` 环境变量起服务。多写的每一行，都是网页与 CLI 数字不一致的隐患。
 
 ## 数据模型
 
@@ -203,7 +234,7 @@ python -m salary_ops run
 
 ## 怎么证明它是对的
 
-四件事分开验证，`python -m pytest tests -q` 一条命令全覆盖（**63 passed**）：
+五件事分开验证，`python -m pytest tests -q` 一条命令全覆盖（**72 passed**）：
 
 **1. 清洗能拦住注入的脏数据**（`test_clean.py` / `test_pipeline.py`）
 生成器按固定 seed 注入 12 类脏数据（480 条），注入条数就是规则命中的**下界**。
@@ -228,6 +259,10 @@ python -m salary_ops run
 每行"待验证"标记 —— 都用 openpyxl 读回文件断言，不是"看起来有"。
 传输层用打桩 `urlopen` 验证请求构造（`Authorization: Bearer`、model、messages）与错误映射（401 → `LLMError`）。
 
+**5. Web 层不改变数字**（`test_web.py`，9 例）
+两条输入路径（内置示例 / 上传三张表）必须得出相同的告警数、预警数；缺表时报错要说清缺哪张；
+白名单之外的文件不给下载；返回体里不允许出现 `NaN`（`NaN` 不是合法 JSON，前端会静默显示成空）。
+
 ## 目录结构
 
 ```
@@ -251,8 +286,12 @@ python -m salary_ops run
 │   ├── report.py             # Markdown 摘要 + CSV
 │   ├── pipeline.py           # 编排
 │   ├── synthetic.py          # 合成数据 + 脏数据注入 + 事件植入
-│   └── cli.py                # gen / clean / run
-├── tests/                    # 63 个用例：清洗 / 分级 / 归因 / 传输 / 台账 / 端到端
+│   └── cli.py                # gen / clean / run / web
+├── web/
+│   ├── app.py                # FastAPI：收表 → 调 pipeline → 序列化（不含业务逻辑）
+│   ├── serve.py              # 读 PORT 起服务（云上部署入口）
+│   └── static/index.html     # 单页前端：拖表、跑、看、下载
+├── tests/                    # 72 个用例：清洗 / 分级 / 归因 / 传输 / 台账 / 端到端 / Web 层
 └── data/synthetic/           # 合成三表（固定 seed，可复现）
 ```
 
@@ -264,11 +303,13 @@ python -m salary_ops run
 4. **宁可不删、但要隔离**：只对"确定无效"的删，可疑的（加班 260 小时）保留留档，但**不进汇总**。
 5. **模型不碰数字**：提示词里没有一句让模型算数；模型输出还要过数字溯源，编造即降级。
 6. **降级必须可见**：状态写进摘要与台账，而不是在控制台打个 warning 就算告知。
+7. **Web 层只做搬运**：`web/app.py` 不写业务逻辑，网页与 CLI 的数字由同一个 `run()` 产出，避免两套口径。
 
 ## 路线图
 
 - [x] **归因节点**：规则候选 + LLM 精修 + 数字溯源，输出强制 `assumption=True`
 - [x] **Excel 台账**：6 sheet 导出，中文表头，告警分级配色
+- [x] **Web 版**：FastAPI + 单页前端，上传即跑，带公网部署入口
 - [ ] **规则候选自动化**：数据画像 → 推荐清洗规则 + 影响行数，人审后落成配置
 - [ ] **同比口径**（需要 24 个月数据）
 - [ ] **归因闭环**：把 verify 的核对结果回写，统计假设命中率，用来调规则与提示词

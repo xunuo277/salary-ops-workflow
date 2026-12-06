@@ -23,7 +23,7 @@ jobs:
           python -m pip install --quiet -e ".[dev]"
 
       - name: 语法检查
-        run: python -m compileall -q src
+        run: python -m compileall -q src web
 
       - name: 单元测试
         run: python -m pytest tests -q
@@ -43,3 +43,24 @@ jobs:
           python -m salary_ops run --out-dir out-no-attrib --no-attrib --no-excel
           test -s out-no-attrib/anomalies.csv
           test ! -e out-no-attrib/巡检台账.xlsx
+
+      - name: Web 冒烟（起服务 → 跑示例 → 下台账）
+        # 只验证"链接点进去真的能跑"，不重复断言业务数字（那是单测的事）
+        run: |
+          PORT=8000 python web/serve.py > web.log 2>&1 &
+          SERVER_PID=$!
+          for _ in $(seq 1 30); do
+            curl -sf http://127.0.0.1:8000/api/health > /dev/null && break
+            sleep 1
+          done
+          curl -sfX POST http://127.0.0.1:8000/api/run -F demo=true -F top=3 -o out/web.json
+          python - <<'PY'
+          import json, pathlib
+          body = json.loads(pathlib.Path("out/web.json").read_text(encoding="utf-8"))
+          assert body["kpi"]["alerts"] > 0, body["kpi"]
+          assert len(body["anomalies"]) <= 3, len(body["anomalies"])
+          print("web ok:", body["kpi"])
+          PY
+          RUN_ID=$(python -c "import json;print(json.load(open('out/web.json'))['run_id'])")
+          curl -sf "http://127.0.0.1:8000/api/download/$RUN_ID/summary.md" | head -3
+          kill $SERVER_PID
