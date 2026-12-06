@@ -1,0 +1,62 @@
+{
+  "injected": {
+    "duplicate_rows": 120,
+    "negative_net_pay": 25,
+    "negative_base_salary": 15,
+    "positive_deduction": 20,
+    "salary_over_cap": 10,
+    "net_mismatch": 90,
+    "null_month": 12,
+    "unknown_employee": 30,
+    "stale_after_leave": 40,
+    "attendance_duplicate_rows": 60,
+    "overtime_outlier": 40,
+    "negative_work_days": 15,
+    "planted_events": 3
+  },
+  "planted_events": [
+    {
+      "event": "华东大区提成方案上调",
+      "target": {
+        "region": "华东",
+        "month_from": "2025-09"
+      },
+      "effect": "commission ×2.6",
+      "expect": [
+        "M03",
+        "region",
+        "华东",
+        "2025-09"
+      ]
+    },
+    {
+      "event": "深圳办项目冲刺加班激增",
+      "target": {
+        "office": "深圳办",
+        "month": "2025-07"
+      },
+      "effect": "overtime ×2.5",
+      "expect": [
+        "M06",
+        "office",
+        "深圳办",
+        "2025-07"
+      ]
+    },
+    {
+      "event": "北京办集中调薪",
+      "target": {
+        "office": "北京办",
+        "month": "2025-11"
+      },
+      "effect": "base_salary ×1.35",
+      "expect": [
+        "M01",
+        "office",
+        "北京办",
+        "2025-11"
+      ]
+    }
+  ],
+  "rows": 10638
+}
