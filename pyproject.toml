@@ -1,7 +1,7 @@
 [project]
 name = "salary-ops"
-version = "0.1.0"
-description = "薪酬成本异常监控：规则清洗 + SQL 窗口函数汇总 + 多指标分级预警"
+version = "0.2.0"
+description = "薪酬成本异常监控：规则清洗 + SQL 窗口函数汇总 + 9 指标分级 + 归因建议 + Excel 台账"
 requires-python = ">=3.10"
 dependencies = [
     "pandas>=2.0",
@@ -11,7 +11,8 @@ dependencies = [
 
 [project.optional-dependencies]
 excel = ["openpyxl>=3.1"]
-dev = ["pytest>=8.0"]
+# dev 带上 openpyxl：台账用例要在 CI 里真的读回 xlsx 断言结构
+dev = ["pytest>=8.0", "openpyxl>=3.1"]
 
 [project.scripts]
 salary-ops = "salary_ops.cli:main"

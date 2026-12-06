@@ -2,7 +2,7 @@
 
     salary-ops gen      生成合成三表（固定 seed，可复现）
     salary-ops clean    只跑清洗，看每条规则拦了多少行
-    salary-ops run      全流程：清洗 → SQL 汇总 → 9 指标分级 → 出报告
+    salary-ops run      全流程：清洗 → SQL 汇总 → 9 指标分级 → 归因 → 报告/Excel
 """
 
 from __future__ import annotations
@@ -50,7 +50,13 @@ def _cmd_clean(args: argparse.Namespace) -> int:
 
 
 def _cmd_run(args: argparse.Namespace) -> int:
-    result = run(data_dir=Path(args.data_dir), out_dir=Path(args.out_dir), top_n=args.top)
+    result = run(
+        data_dir=Path(args.data_dir),
+        out_dir=Path(args.out_dir),
+        top_n=args.top,
+        attrib=not args.no_attrib,
+        excel=not args.no_excel,
+    )
     anomalies = result.anomalies
     alerts = int((anomalies["level"] == "告警").sum())
     warns = int((anomalies["level"] == "预警").sum())
@@ -64,8 +70,22 @@ def _cmd_run(args: argparse.Namespace) -> int:
                 f"  [{row['level']}] {row['dim_type']}={row['dim_value']} {row['month']} "
                 f"{row['metric_name']} 变动 {row['delta']:.2f}{row['unit']}"
             )
+
+    print(f"\n归因层：{result.attrib_status}")
+    attribution = result.attribution
+    if attribution is not None and len(attribution):
+        refined = int((attribution["source"] == "llm").sum())
+        print(f"  共 {len(attribution)} 条，其中模型精修 {refined} 条（其余为规则候选）")
+        for _, row in attribution.head(3).iterrows():
+            headline = row["hypothesis"] or row["candidates"]
+            print(f"  · {row['dim_value']} {row['month']} {row['metric_name']}：{headline[:80]}")
+
     print(f"\n报告 -> {result.summary_path}")
     print(f"明细 -> {result.out_dir / 'anomalies.csv'}")
+    if attribution is not None and len(attribution):
+        print(f"归因 -> {result.out_dir / 'attribution.csv'}")
+    if result.excel_path:
+        print(f"台账 -> {result.excel_path}")
     return 0
 
 
@@ -90,6 +110,12 @@ def build_parser() -> argparse.ArgumentParser:
     run_cmd.add_argument("--data-dir", default=str(DATA_DIR))
     run_cmd.add_argument("--out-dir", default=str(OUT_DIR))
     run_cmd.add_argument("--top", type=int, default=None, help="异常清单保留条数")
+    run_cmd.add_argument(
+        "--no-attrib", action="store_true", help="跳过归因层（只出数字，不出假设）"
+    )
+    run_cmd.add_argument(
+        "--no-excel", action="store_true", help="不生成 Excel 台账"
+    )
     run_cmd.set_defaults(func=_cmd_run)
     return parser
 

@@ -74,7 +74,10 @@ def generate(
 
     # 约 6% 员工在年内离职
     left_mask = rng.random(n) < 0.06
-    leave_month_idx = rng.integers(2, spec.months - 1, size=n)
+    # 离职发生在第 3 个月到倒数第 2 个月之间（留出"离职后仍有薪资"的脏数据空间）；
+    # 月份太少时这个区间是空的，退化到首月，避免 np.random 抛 low >= high。
+    leave_low, leave_high = 2, max(spec.months - 1, 3)
+    leave_month_idx = rng.integers(leave_low, leave_high, size=n) if leave_high > leave_low else np.zeros(n, dtype=int)
     leave_date = [
         f"{months[idx]}-{rng.integers(1, 29):02d}" if flag else ""
         for idx, flag in zip(leave_month_idx, left_mask)

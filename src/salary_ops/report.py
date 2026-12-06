@@ -47,6 +47,8 @@ def write_summary(
     month_range: tuple,
     gates: Dict[str, int] | None = None,
     quarantine_stats: Dict[str, int] | None = None,
+    attribution: pd.DataFrame | None = None,
+    attrib_status: str = "未启用",
 ) -> None:
     metric_name = {m["id"]: m["name"] for m in metrics_cfg["metrics"]}
     metric_unit = {m["id"]: m.get("unit", "") for m in metrics_cfg["metrics"]}
@@ -117,10 +119,33 @@ def write_summary(
 
     lines += [
         "",
-        "## 3. 口径与边界",
+        "## 3. 归因建议（全部为待验证假设）",
+        "",
+        f"> 归因层状态：{attrib_status}",
+        "> 归因只解释「可能为什么」，不重算任何数值；每条结论都必须按「验证」列的动作为准，",
+        "> 核对过才能进正式报告。",
+        "",
+    ]
+
+    if attribution is not None and len(attribution):
+        from .attribution import AttributionResult, to_markdown
+
+        lines.append(to_markdown(AttributionResult(table=attribution), top=5))
+        lines += [
+            "",
+            "> 全部条目见 `attribution.csv` 与 Excel「归因建议」页；"
+            "`source=rule` 表示仅规则候选，`llm` 表示经模型精修，"
+            "`llm→rule` 表示模型输出因数字无法溯源被降级。",
+        ]
+    else:
+        lines.append("本期无异常，或归因层未启用。")
+
+    lines += [
+        "",
+        "## 4. 口径与边界",
         "",
         "- 阈值来自 `config/metrics.yaml`，是**业务假设**，应按公司实际波动分布回测后调整，不要照搬。",
-        "- 基线口径逐项不同：M01/M02 用前 3 个月均值（摊平季度奖脉冲），M04 与上一季度同月对比，其余用上月。",
+        "- 基线口径逐项不同：M01/M02/M04 用同季度对齐（滞后 3 个月，摊平季度奖脉冲），其余用上月。",
         "- 三道闸门：首月无基线、维度值当月人数 < `min_headcount`、基线绝对值 < `min_base` 的都不参与分级。",
     ]
 
@@ -141,7 +166,8 @@ def write_summary(
         lines.append(f"- 本次隔离（打标不参与计算）：{detail or '无'}。")
 
     lines += [
-        "- 本报告只回答\"哪里偏了\"，不解释原因；归因建议由后续节点（LLM + 业务上下文）产出，且一律标注为待验证假设。",
+        "- 「异常清单」只回答哪里偏了（纯数字）；「归因建议」回答可能为什么（全是假设）。"
+        "两节刻意分开，避免把推测当数字读。",
         "",
     ]
 
