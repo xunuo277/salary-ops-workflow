@@ -29,8 +29,8 @@ metrics:
     direction: both
     warn: 5
     alert: 10
-    baseline: 前 3 个月均值（绩效按季发放，单月环比会把发季度奖误报成成本失控）
-    desc: (本月实发合计 − 前 3 个月均值) ÷ 前 3 个月均值 × 100
+    baseline: 同季度对齐（滞后 3 个月：3 月对去年 12 月、4 月对 1 月；绩效按季发放，用上月环比会把发季度奖误报成成本失控）
+    desc: (本月实发合计 − 上季度同月实发合计) ÷ 上季度同月实发合计 × 100
 
   - id: M02
     name: 人均实发成本环比
@@ -39,7 +39,7 @@ metrics:
     direction: both
     warn: 5
     alert: 10
-    baseline: 前 3 个月均值
+    baseline: 同季度对齐（滞后 3 个月）
     desc: 剔除人数变化影响后的真实成本增速
 
   - id: M03
