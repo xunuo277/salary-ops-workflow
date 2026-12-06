@@ -109,7 +109,8 @@ def _cmd_web(args: argparse.Namespace) -> int:
     return 0
 
 
-def build_parser() -> argparse.ArgumentParser:    parser = argparse.ArgumentParser(prog="salary-ops", description="薪酬成本异常监控")
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="salary-ops", description="薪酬成本异常监控")
     sub = parser.add_subparsers(dest="command", required=True)
 
     gen = sub.add_parser("gen", help="生成合成三表数据")

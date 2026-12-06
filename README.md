@@ -115,13 +115,14 @@ Web 层刻意不写业务逻辑：`web/app.py` 只做「收表 → 落盘 → �
 
 ## 清洗规则（`config/clean_rules.yaml`）
 
-12 条规则分两类动作：**drop** 只用于"确定无效"的数据，**flag** 用于"可疑但不确定"的数据，
+15 条规则分两类动作：**drop** 只用于"确定无效"的数据，**flag** 用于"可疑但不确定"的数据，
 后者保留并打标，避免静默丢掉真实记录。
 
 | 规则 | 类型 | 动作 | 处理的问题 |
 |---|---|---|---|
 | H01 / A01 / C01 | unique | drop | 同员工同月份重复记录，保留最后一条 |
 | H02 / C02 | not_null | drop | 组织维度、月份缺失 |
+| H03 | not_null | drop | 入职日期缺失（无法判断在职区间，C08 失去参照） |
 | C03 / A02 | non_negative | drop | 金额、工时、出勤为负 |
 | C04 | max(0) | drop | 扣款写成正数（符号用反） |
 | C05 | max(200000) | flag | 基本工资超出合理上限 |
@@ -268,7 +269,7 @@ python -m salary_ops run
 ```
 .
 ├── config/
-│   ├── clean_rules.yaml      # 12 条清洗规则
+│   ├── clean_rules.yaml      # 15 条清洗规则
 │   ├── metrics.yaml          # 9 项指标 + 阈值 + 闸门参数
 │   └── attribution.yaml      # 归因：规则参数 + 模型提示词
 ├── sql/
