@@ -29,8 +29,17 @@ jobs:
         run: python -m pytest tests -q
 
       - name: 端到端冒烟（用仓库内合成数据跑全流程）
+        # 不配模型凭证 —— 正好覆盖"归因降级为规则候选"这条默认路径
         run: |
           python -m salary_ops run --out-dir out
           test -s out/anomalies.csv
           test -s out/summary.md
+          test -s out/attribution.csv
+          test -s out/巡检台账.xlsx
           head -20 out/summary.md
+
+      - name: 冒烟：关闭归因与台账仍能跑
+        run: |
+          python -m salary_ops run --out-dir out-no-attrib --no-attrib --no-excel
+          test -s out-no-attrib/anomalies.csv
+          test ! -e out-no-attrib/巡检台账.xlsx
