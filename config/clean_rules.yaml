@@ -1,0 +1,126 @@
+# 清洗规则配置
+#
+# 设计原则：
+#   1. 每条规则都有唯一 id，清洗日志按 id 统计影响行数，便于回溯"删了什么、为什么删"；
+#   2. action=drop 表示剔除该行，action=flag 表示保留但打标（可疑数据不静默丢弃）；
+#   3. 规则顺序即执行顺序，先去重再去空值，避免重复行被统计两次。
+#
+# 支持的 type：
+#   unique             按 columns 去重，keep=first|last
+#   not_null           列不能为空
+#   non_negative       列必须 >= 0
+#   max / min          列值上/下限（value）
+#   formula            自定义表达式，表达式为 False 即违规（pandas eval 语法）
+#   fk                 外键必须存在于 ref 表（ref: table.column）
+#   employment_window  月份必须落在在职区间内（hire_date ~ leave_date），识别"离职后仍发放"
+
+version: 1
+
+tables:
+  hr_employee:
+    rules:
+      - id: H01_employee_unique
+        type: unique
+        columns: [employee_id]
+        keep: last
+        action: drop
+        desc: 员工编号重复，保留最后一次维护的记录
+
+      - id: H02_org_not_null
+        type: not_null
+        columns: [region, office, position]
+        action: drop
+        desc: 组织维度缺失，无法归入任何汇总口径
+
+      - id: H03_hire_date_not_null
+        type: not_null
+        columns: [hire_date]
+        action: flag
+        flag: dq_missing_hire_date
+        desc: 入职日期缺失，不影响当月汇总但无法校验在职区间
+
+  attendance:
+    rules:
+      - id: A01_attendance_unique
+        type: unique
+        columns: [employee_id, month]
+        keep: last
+        action: drop
+        desc: 同一员工同一月份重复考勤记录
+
+      - id: A02_non_negative
+        type: non_negative
+        columns: [work_days, overtime_hours, absent_days]
+        action: drop
+        desc: 出勤/加班/缺勤不可能为负
+
+      - id: A03_work_days_range
+        type: max
+        column: work_days
+        value: 31
+        action: drop
+        desc: 单月出勤天数超过 31 天
+
+      - id: A04_overtime_range
+        type: max
+        column: overtime_hours
+        value: 200
+        action: flag
+        flag: dq_overtime_outlier
+        desc: 单月加班超过 200 小时，保留但打标，避免误删长工时人员
+
+  payroll:
+    rules:
+      - id: C01_payroll_unique
+        type: unique
+        columns: [employee_id, month]
+        keep: last
+        action: drop
+        desc: 同一员工同一月份重复发放记录
+
+      - id: C02_month_not_null
+        type: not_null
+        columns: [month]
+        action: drop
+        desc: 月份缺失，无法参与任何环比
+
+      - id: C03_amount_non_negative
+        type: non_negative
+        columns: [base_salary, commission, perf_bonus, net_pay]
+        action: drop
+        desc: 基本工资/提成/绩效/实发为负数
+
+      - id: C04_deduction_not_positive
+        type: max
+        column: deduction
+        value: 0
+        action: drop
+        desc: 扣款字段为正数（符号用反，会把扣减算成增加）
+
+      - id: C05_base_salary_cap
+        type: max
+        column: base_salary
+        value: 200000
+        action: flag
+        flag: dq_base_salary_outlier
+        desc: 基本工资超过 20 万，保留但打标供人工复核
+
+      - id: C06_net_pay_consistency
+        type: formula
+        expr: "abs(net_pay - (base_salary + commission + perf_bonus + deduction)) <= 1"
+        action: flag
+        flag: dq_net_mismatch
+        desc: 实发与"基本工资+提成+绩效+扣款"不一致（容忍 1 元尾差）
+
+      - id: C07_employee_exists
+        type: fk
+        column: employee_id
+        ref: hr_employee.employee_id
+        action: drop
+        desc: 发放记录对应的员工不在花名册中
+
+      - id: C08_employment_window
+        type: employment_window
+        month: month
+        action: drop
+        desc: 失效记录——离职之后仍在发放，或入职之前已发放

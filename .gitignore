@@ -1,0 +1,21 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# ---- 运行产物 ----
+out/
+*.log
+
+# ---- 编辑器 / 系统 ----
+.DS_Store
+.idea/
+.vscode/
+
+# ---- 合成数据 ----
+# 三张表由 `salary-ops gen` 按固定 seed 生成，结果可复现，
+# 直接入库方便 clone 后立刻跑通；如不需要可自行忽略 data/。

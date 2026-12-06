@@ -1,0 +1,114 @@
+# 预警指标配置：9 项指标 × 两档阈值
+#
+# 为什么是"指标 + 阈值"而不是单一费用率 20%：
+#   单一指标会漏掉"总额在涨、但结构已经变形"的情况。9 项指标分三层看：
+#     规模层（M01/M02）：成本总量与人均是否失控
+#     结构层（M03/M04/M05/M09）：钱从哪个口袋挪到了哪个口袋
+#     产能层（M06/M07/M08）：加班、出勤、流失是否在变化
+#
+# direction 语义（用于判断"往哪个方向偏才算异常"）：
+#   both 双向往外都算异常（规模、结构类）
+#   up   只有上升算异常（扣款、加班、离职）
+#   down 只有下降算异常（出勤率）
+#
+# warn / alert 为绝对值门槛，单位见 unit：% 表示百分比，pp 表示百分点。
+# 阈值是业务假设，应当按公司实际波动分布回测后调整，不要照搬。
+
+version: 1
+
+params:
+  standard_work_days: 21.75   # 月度应出勤天数（用于出勤率分母）
+  top_n: 20                   # 输出异常清单保留的条数
+  min_headcount: 10           # 维度值当月人数低于此不参与分级（小样本比率不可比）
+
+metrics:
+  - id: M01
+    name: 实发成本环比
+    layer: 规模
+    unit: "%"
+    direction: both
+    warn: 5
+    alert: 10
+    baseline: 前 3 个月均值（绩效按季发放，单月环比会把发季度奖误报成成本失控）
+    desc: (本月实发合计 − 前 3 个月均值) ÷ 前 3 个月均值 × 100
+
+  - id: M02
+    name: 人均实发成本环比
+    layer: 规模
+    unit: "%"
+    direction: both
+    warn: 5
+    alert: 10
+    baseline: 前 3 个月均值
+    desc: 剔除人数变化影响后的真实成本增速
+
+  - id: M03
+    name: 提成占实发比变动
+    layer: 结构
+    unit: pp
+    direction: both
+    warn: 3
+    alert: 6
+    baseline: 上月
+    desc: 提成占比的百分点变化，用于识别提成方案或业绩口径调整
+
+  - id: M04
+    name: 绩效奖金占实发比变动
+    layer: 结构
+    unit: pp
+    direction: both
+    warn: 3
+    alert: 6
+    baseline: 同季度对齐（滞后 3 个月）
+    desc: 绩效按季发放，与上一季度同月对比，避免季度脉冲造成假异常
+
+  - id: M05
+    name: 扣款占实发比变动
+    layer: 结构
+    unit: pp
+    direction: up
+    warn: 1
+    alert: 3
+    baseline: 上月
+    desc: 扣款占比上升，通常对应考勤扣款、差错扣款异常
+
+  - id: M06
+    name: 人均加班工时环比
+    layer: 产能
+    unit: "%"
+    direction: up
+    warn: 15
+    alert: 30
+    baseline: 上月
+    desc: 人均加班工时的环比变化，先于成本异常出现
+
+  - id: M07
+    name: 出勤率变动
+    layer: 产能
+    unit: pp
+    direction: down
+    warn: 2
+    alert: 5
+    baseline: 上月
+    desc: 实际出勤 ÷ 应出勤，下降说明缺勤或人员异动
+
+  - id: M08
+    name: 离职人数环比
+    layer: 产能
+    unit: "%"
+    direction: up
+    warn: 20
+    alert: 50
+    baseline: 上月
+    min_base: 5
+    desc: 上月离职人数少于 5 人不参与分级（1→3 人就是 +200%，没有可比性）
+
+  - id: M09
+    name: 实发结构占比变动
+    layer: 结构
+    unit: pp
+    direction: both
+    warn: 1
+    alert: 3
+    baseline: 上月
+    desc: 该维度实发合计占全公司实发合计的百分点变化，识别资源倾斜
